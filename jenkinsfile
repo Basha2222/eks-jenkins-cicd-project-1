@@ -1,0 +1,50 @@
+pipeline {
+    agent any
+
+    environment {
+        AWS_REGION = "us-east-1"
+        IMAGE_URI = "046651568903.dkr.ecr.us-east-1.amazonaws.com/web-static-app:latest"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                git url: 'https://github.com/Basha2222/eks-jenkins-cicd-project-1.git', credentialsId: 'github-token'
+            }
+        }
+
+        stage('Login to AWS ECR') {
+            steps {
+                withAWS(credentials: 'aws-creds', region: "${AWS_REGION}") {
+                    sh '''
+                    aws ecr get-login-password --region $AWS_REGION | \
+                    docker login --username AWS --password-stdin 046651568903.dkr.ecr.$AWS_REGION.amazonaws.com
+                    '''
+                }
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                sh 'docker build -t ${IMAGE_URI} .'
+            }
+        }
+
+        stage('Push Docker Image to ECR') {
+            steps {
+                sh 'docker push ${IMAGE_URI}'
+            }
+        }
+
+        stage('Deploy to EKS') {
+            steps {
+                withAWS(credentials: 'aws-creds', region: "${AWS_REGION}") {
+                    sh '''
+                    aws eks update-kubeconfig --name devops-eks --region $AWS_REGION
+                    kubectl set image deployment/web-static-app web-static-app=${IMAGE_URI}
+                    '''
+                }
+            }
+        }
+    }
+}
